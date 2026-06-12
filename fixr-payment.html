@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fixr.my — Secure Booking & Payment</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&display=swap" rel="stylesheet">
+<!-- Stripe.js — loaded from Stripe CDN, never self-hosted -->
+<script src="https://js.stripe.com/v3/"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --brand:#F59E0B;--brand-dark:#D97706;--brand-pale:#FFFBEB;
+  --anchor:#0F172A;--anchor-mid:#1E293B;
+  --bg:#FFFFFF;--bg-2:#F8FAFC;--bg-3:#F1F5F9;
+  --line:#E2E8F0;--line-2:#CBD5E1;
+  --ink:#0F172A;--ink-2:#475569;--ink-3:#94A3B8;
+  --ok:#059669;--ok-pale:#ECFDF5;
+  --danger:#DC2626;--danger-pale:#FEF2F2;
+  --font-d:'Fraunces',Georgia,serif;
+  --font-b:'Plus Jakarta Sans',system-ui,sans-serif;
+  --r:8px;--r2:12px;--r3:18px;--rpill:100px;
+  --sh-sm:0 1px 3px rgba(15,23,42,.07);
+  --sh-md:0 4px 12px rgba(15,23,42,.08);
+  --sh-lg:0 10px 32px rgba(15,23,42,.10);
+  --sh-brand:0 4px 20px rgba(245,158,11,.35);
+}
+html{scroll-behavior:smooth}
+body{font-family:var(--font-b);background:var(--bg-2);color:var(--ink);line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased}
+
+/* ── NAV ── */
+.nav{background:var(--bg);border-bottom:1px solid var(--line);padding:0 1.5rem;height:62px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:var(--sh-sm)}
+.nav-logo{display:flex;align-items:center;gap:9px;text-decoration:none}
+.nav-logo-mark{width:34px;height:34px;background:var(--anchor);border-radius:9px;display:flex;align-items:center;justify-content:center}
+.nav-logo-mark svg{width:19px;height:19px;fill:var(--brand)}
+.nav-logo-name{font-family:var(--font-d);font-weight:700;font-size:1.1rem;color:var(--anchor);letter-spacing:-.03em}
+.nav-logo-name span{color:var(--brand-dark)}
+.nav-secure{display:flex;align-items:center;gap:6px;font-size:.78rem;font-weight:600;color:var(--ok);background:var(--ok-pale);padding:6px 12px;border-radius:var(--rpill)}
+.nav-secure svg{width:14px;height:14px;stroke:var(--ok);fill:none;stroke-width:2.5}
+
+/* ── LAYOUT ── */
+.page-wrap{max-width:1040px;margin:0 auto;padding:2rem 1.5rem;display:grid;grid-template-columns:1fr 380px;gap:1.5rem;align-items:start}
+@media(max-width:768px){.page-wrap{grid-template-columns:1fr;padding:1rem}.order-summary{order:-1}}
+
+/* ── STEP WIZARD ── */
+.steps{display:flex;align-items:center;gap:0;margin-bottom:1.5rem;background:var(--bg);border:1px solid var(--line);border-radius:var(--r3);padding:1rem 1.25rem;box-shadow:var(--sh-sm)}
+.step{display:flex;align-items:center;gap:8px;flex:1}
+.step:not(:last-child)::after{content:'';flex:1;height:1px;background:var(--line);margin:0 8px}
+.step-circle{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;flex-shrink:0;transition:all .2s}
+.step.done .step-circle{background:var(--ok);color:#fff}
+.step.active .step-circle{background:var(--brand);color:var(--anchor)}
+.step.pending .step-circle{background:var(--bg-3);color:var(--ink-3);border:1.5px solid var(--line)}
+.step-label{font-size:.75rem;font-weight:600;white-space:nowrap}
+.step.done .step-label{color:var(--ok)}
+.step.active .step-label{color:var(--brand-dark)}
+.step.pending .step-label{color:var(--ink-3)}
+@media(max-width:480px){.step-label{display:none}.step:not(:last-child)::after{margin:0 4px}}
+
+/* ── PANELS ── */
+.panel{background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r3);overflow:hidden;box-shadow:var(--sh-sm)}
+.panel-header{padding:1.25rem 1.5rem;border-bottom:1px solid var(--line)}
+.panel-title{font-family:var(--font-d);font-size:1.05rem;font-weight:700;color:var(--ink)}
+.panel-sub{font-size:.78rem;color:var(--ink-3);margin-top:3px}
+.panel-body{padding:1.5rem}
+.panel-body.tight{padding:1.25rem}
+
+/* ── FORM ELEMENTS ── */
+.fg{margin-bottom:1rem}
+.fg:last-child{margin-bottom:0}
+.fl{display:block;font-size:.75rem;font-weight:700;color:var(--ink-2);margin-bottom:5px;letter-spacing:.01em}
+.fl .req{color:var(--danger);margin-left:2px}
+.fi{width:100%;padding:10px 13px;background:var(--bg-2);border:1.5px solid var(--line);border-radius:var(--r2);font-size:.875rem;font-family:var(--font-b);color:var(--ink);outline:none;transition:all .2s;-webkit-appearance:none}
+.fi:focus{border-color:var(--brand);background:var(--bg);box-shadow:0 0 0 3px rgba(245,158,11,.1)}
+.fi::placeholder{color:var(--ink-3)}
+.fi.error{border-color:var(--danger);background:var(--danger-pale)}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:.875rem}
+@media(max-width:480px){.frow{grid-template-columns:1fr}}
+.fi-hint{font-size:.7rem;color:var(--ink-3);margin-top:4px}
+.fi-error{font-size:.7rem;color:var(--danger);margin-top:4px;display:none}
+.fi.error + .fi-error{display:block}
+
+/* ── SERVICE SELECTOR ── */
+.svc-select-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+@media(max-width:480px){.svc-select-grid{grid-template-columns:1fr}}
+.svc-option{border:1.5px solid var(--line);border-radius:var(--r2);padding:.875rem 1rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:.875rem;position:relative}
+.svc-option:hover{border-color:var(--brand);background:var(--brand-pale)}
+.svc-option.selected{border-color:var(--brand);background:var(--brand-pale);box-shadow:0 0 0 2px rgba(245,158,11,.15)}
+.svc-option input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+.svc-radio{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .2s}
+.svc-option.selected .svc-radio{border-color:var(--brand);background:var(--brand)}
+.svc-radio-dot{width:7px;height:7px;border-radius:50%;background:#fff;display:none}
+.svc-option.selected .svc-radio-dot{display:block}
+.svc-icon{font-size:1.4rem;flex-shrink:0}
+.svc-name{font-weight:700;font-size:.85rem;color:var(--ink)}
+.svc-desc{font-size:.72rem;color:var(--ink-3);margin-top:1px}
+.svc-price{font-weight:700;font-size:.85rem;color:var(--brand-dark);margin-left:auto;flex-shrink:0}
+
+/* ── DATE/TIME PICKER ── */
+.slot-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.625rem;margin-top:.625rem}
+.slot-btn{border:1.5px solid var(--line);border-radius:var(--r);padding:.625rem .5rem;text-align:center;cursor:pointer;font-size:.78rem;font-weight:600;color:var(--ink-2);background:var(--bg);transition:all .2s;font-family:var(--font-b)}
+.slot-btn:hover:not(.full){border-color:var(--brand);color:var(--brand-dark);background:var(--brand-pale)}
+.slot-btn.selected{border-color:var(--brand);background:var(--brand);color:var(--anchor)}
+.slot-btn.full{opacity:.4;cursor:not-allowed;text-decoration:line-through}
+
+/* ── PAYMENT SECTION ── */
+.pay-method-tabs{display:flex;gap:.5rem;margin-bottom:1.25rem}
+.pmt-tab{flex:1;padding:.75rem .5rem;border:1.5px solid var(--line);border-radius:var(--r2);text-align:center;cursor:pointer;transition:all .2s;font-size:.78rem;font-weight:700;color:var(--ink-2);background:var(--bg);font-family:var(--font-b)}
+.pmt-tab:hover{border-color:var(--brand);color:var(--brand-dark)}
+.pmt-tab.active{border-color:var(--brand);background:var(--brand-pale);color:var(--brand-dark)}
+.pmt-tab img,.pmt-tab svg{display:block;margin:0 auto 4px}
+.pmt-panel{display:none}
+.pmt-panel.active{display:block}
+
+/* Stripe card element wrapper */
+.stripe-card-wrap{background:var(--bg-2);border:1.5px solid var(--line);border-radius:var(--r2);padding:12px 14px;transition:border-color .2s}
+.stripe-card-wrap.focused{border-color:var(--brand);background:var(--bg);box-shadow:0 0 0 3px rgba(245,158,11,.1)}
+#card-errors{font-size:.72rem;color:var(--danger);margin-top:6px;min-height:18px}
+
+/* Senangpay / FPX banks */
+.fpx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.fpx-bank{border:1.5px solid var(--line);border-radius:var(--r);padding:.625rem .5rem;text-align:center;cursor:pointer;transition:all .15s;font-size:.7rem;font-weight:700;color:var(--ink-2);background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--font-b)}
+.fpx-bank:hover{border-color:var(--brand);background:var(--brand-pale)}
+.fpx-bank.selected{border-color:var(--brand);background:var(--brand-pale)}
+.fpx-bank-logo{width:36px;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:800;color:#fff;flex-shrink:0}
+
+/* eWallet grid */
+.ewallet-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem}
+.ewallet-btn{border:1.5px solid var(--line);border-radius:var(--r2);padding:.875rem .5rem;text-align:center;cursor:pointer;transition:all .2s;font-size:.75rem;font-weight:700;color:var(--ink-2);background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:6px;font-family:var(--font-b)}
+.ewallet-btn:hover{border-color:var(--brand);background:var(--brand-pale)}
+.ewallet-btn.selected{border-color:var(--brand);background:var(--brand-pale)}
+.ewallet-icon{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+
+/* ── DEPOSIT INFO BOX ── */
+.deposit-info{background:var(--brand-pale);border:1.5px solid rgba(245,158,11,.25);border-radius:var(--r2);padding:1rem 1.125rem;margin-bottom:1.25rem}
+.di-title{font-weight:700;font-size:.85rem;color:var(--brand-dark);margin-bottom:4px}
+.di-text{font-size:.78rem;color:#92400E;line-height:1.6}
+
+/* ── SUBMIT BUTTON ── */
+.pay-btn{width:100%;padding:15px;background:var(--brand);color:var(--anchor);border:none;border-radius:var(--rpill);font-family:var(--font-b);font-size:.95rem;font-weight:800;cursor:pointer;transition:all .2s;box-shadow:var(--sh-brand);display:flex;align-items:center;justify-content:center;gap:.625rem;margin-top:1rem}
+.pay-btn:hover:not(:disabled){background:var(--brand-dark);transform:translateY(-1px);box-shadow:0 6px 24px rgba(245,158,11,.4)}
+.pay-btn:disabled{opacity:.6;cursor:not-allowed;transform:none}
+.pay-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.5;flex-shrink:0}
+.spinner{width:18px;height:18px;border:2px solid rgba(15,23,42,.2);border-top-color:var(--anchor);border-radius:50%;animation:spin .6s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── SECURITY BADGES ── */
+.security-row{display:flex;align-items:center;justify-content:center;gap:.75rem;margin-top:1rem;flex-wrap:wrap}
+.sec-badge{display:flex;align-items:center;gap:5px;font-size:.68rem;color:var(--ink-3);font-weight:600}
+.sec-badge svg{width:13px;height:13px;stroke:var(--ok);fill:none;stroke-width:2.5;flex-shrink:0}
+
+/* ── ORDER SUMMARY ── */
+.order-summary{position:sticky;top:78px}
+.os-service-row{display:flex;align-items:center;gap:.875rem;padding:.875rem 0;border-bottom:1px solid var(--line)}
+.os-service-row:last-of-type{border-bottom:none}
+.os-svc-icon{width:40px;height:40px;border-radius:var(--r2);background:var(--brand-pale);display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0}
+.os-svc-name{font-weight:700;font-size:.85rem;color:var(--ink)}
+.os-svc-detail{font-size:.72rem;color:var(--ink-3);margin-top:2px}
+.os-svc-price{font-weight:700;font-size:.9rem;color:var(--ink);margin-left:auto;flex-shrink:0}
+.price-breakdown{padding:1rem 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:.625rem}
+.pb-row{display:flex;justify-content:space-between;font-size:.82rem;color:var(--ink-2)}
+.pb-row.total{font-weight:800;font-size:.95rem;color:var(--ink);border-top:1.5px solid var(--line);padding-top:.625rem;margin-top:.25rem}
+.pb-deposit{color:var(--brand-dark);font-weight:700}
+.pb-balance{color:var(--ink-3)}
+.guarantee-box{background:var(--ok-pale);border:1px solid rgba(5,150,105,.2);border-radius:var(--r2);padding:.875rem 1rem;display:flex;gap:.75rem;align-items:flex-start;margin-top:.875rem}
+.guarantee-box svg{width:18px;height:18px;stroke:var(--ok);fill:none;stroke-width:2.5;flex-shrink:0;margin-top:1px}
+.guarantee-text{font-size:.75rem;color:#065F46;line-height:1.55}
+
+/* ── BOOKING REF BANNER ── */
+.booking-ref{background:var(--anchor);border-radius:var(--r2);padding:.625rem 1rem;display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem}
+.ref-label{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.5)}
+.ref-value{font-size:.85rem;font-weight:700;color:var(--brand-light);font-family:monospace;letter-spacing:.04em}
+
+/* ── SUCCESS STATE ── */
+.success-panel{text-align:center;padding:3rem 2rem}
+.success-icon{width:72px;height:72px;background:var(--ok-pale);border-radius:50%;margin:0 auto 1.25rem;display:flex;align-items:center;justify-content:center;animation:popIn .4s cubic-bezier(.34,1.56,.64,1) forwards}
+@keyframes popIn{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+.success-icon svg{width:36px;height:36px;stroke:var(--ok);fill:none;stroke-width:2.5}
+.success-title{font-family:var(--font-d);font-size:1.5rem;font-weight:700;color:var(--ink);margin-bottom:.625rem}
+.success-sub{font-size:.875rem;color:var(--ink-2);line-height:1.7;max-width:420px;margin:0 auto 1.5rem}
+.success-ref{background:var(--bg-3);border-radius:var(--r2);padding:.875rem 1.25rem;display:inline-flex;align-items:center;gap:.75rem;margin-bottom:1.5rem}
+.success-ref-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
+.success-ref-val{font-size:1.05rem;font-weight:800;color:var(--anchor);letter-spacing:.04em;font-family:monospace}
+.whatsapp-confirm{display:inline-flex;align-items:center;gap:.625rem;background:#25D366;color:#fff;padding:13px 24px;border-radius:var(--rpill);font-weight:700;font-size:.9rem;text-decoration:none;transition:all .2s;box-shadow:0 4px 16px rgba(37,211,102,.3)}
+.whatsapp-confirm:hover{background:#1ead55;transform:translateY(-1px)}
+.whatsapp-confirm svg{width:18px;height:18px;fill:currentColor;flex-shrink:0}
+
+/* ── DISCLOSURE ── */
+.legal-text{font-size:.68rem;color:var(--ink-3);line-height:1.6;text-align:center;margin-top:1rem}
+.legal-text a{color:var(--brand-dark);text-decoration:none}
+
+/* VIEW SWITCHING */
+.view{display:none}.view.active{display:block}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <a class="nav-logo" href="fixr.html">
+    <div class="nav-logo-mark"><svg viewBox="0 0 24 24"><path d="M12 2L3 7v6c0 5.3 3.84 10.26 9 11.48C17.16 23.26 21 18.3 21 13V7L12 2z"/></svg></div>
+    <div class="nav-logo-name">Fixr<span>.my</span></div>
+  </a>
+  <div class="nav-secure">
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    Secure Checkout
+  </div>
+</nav>
+
+<!-- MAIN BOOKING FLOW -->
+<div class="view active" id="view-booking">
+<div class="page-wrap">
+
+  <!-- LEFT: BOOKING FORM -->
+  <div>
+    <!-- Step Indicator -->
+    <div class="steps" id="stepBar">
+      <div class="step active" id="step1"><div class="step-circle">1</div><span class="step-label">Service</span></div>
+      <div class="step pending" id="step2"><div class="step-circle">2</div><span class="step-label">Details</span></div>
+      <div class="step pending" id="step3"><div class="step-circle">3</div><span class="step-label">Schedule</span></div>
+      <div class="step pending" id="step4"><div class="step-circle">4</div><span class="step-label">Payment</span></div>
+    </div>
+
+    <!-- STEP 1: Service Selection -->
+    <div class="view active panel" id="form-step-1">
+      <div class="panel-header">
+        <div class="panel-title">Select Your Service</div>
+        <div class="panel-sub">All services include the Fix Guarantee — free re-treatment within 30 days.</div>
+      </div>
+      <div class="panel-body">
+        <div class="svc-select-grid" id="svcGrid">
+          <div class="svc-option selected" onclick="selectService(this,120,'Cockroach Control','🪳','Gel baiting + residual spray')">
+            <input type="radio" name="service" value="cockroach" checked>
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🪳</span>
+            <div><div class="svc-name">Cockroach Control</div><div class="svc-desc">Gel baiting + residual spray</div></div>
+            <div class="svc-price">RM 120</div>
+          </div>
+          <div class="svc-option" onclick="selectService(this,180,'Rodent Control','🐭','Bait stations + exclusion')">
+            <input type="radio" name="service" value="rodent">
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🐭</span>
+            <div><div class="svc-name">Rodent Control</div><div class="svc-desc">Bait stations + exclusion</div></div>
+            <div class="svc-price">RM 180</div>
+          </div>
+          <div class="svc-option" onclick="selectService(this,150,'Mosquito Fogging','🦟','Thermal fogging + larvicide')">
+            <input type="radio" name="service" value="mosquito">
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🦟</span>
+            <div><div class="svc-name">Mosquito Fogging</div><div class="svc-desc">Thermal fogging + larvicide</div></div>
+            <div class="svc-price">RM 150</div>
+          </div>
+          <div class="svc-option" onclick="selectService(this,100,'Ant Control','🐜','Colony elimination')">
+            <input type="radio" name="service" value="ant">
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🐜</span>
+            <div><div class="svc-name">Ant Control</div><div class="svc-desc">Colony elimination</div></div>
+            <div class="svc-price">RM 100</div>
+          </div>
+          <div class="svc-option" onclick="selectService(this,380,'Termite Treatment','🏚️','Baiting + soil treatment')">
+            <input type="radio" name="service" value="termite">
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🏚️</span>
+            <div><div class="svc-name">Termite Treatment</div><div class="svc-desc">Baiting + soil treatment</div></div>
+            <div class="svc-price">RM 380+</div>
+          </div>
+          <div class="svc-option" onclick="selectService(this,250,'Commercial Contract','🏢','Monthly maintenance plan')">
+            <input type="radio" name="service" value="commercial">
+            <div class="svc-radio"><div class="svc-radio-dot"></div></div>
+            <span class="svc-icon">🏢</span>
+            <div><div class="svc-name">Commercial Contract</div><div class="svc-desc">Monthly maintenance plan</div></div>
+            <div class="svc-price">RM 250/mo</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:1.25rem">
+          <button style="background:var(--brand);color:var(--anchor);border:none;border-radius:100px;padding:12px 28px;font-family:var(--font-b);font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:var(--sh-brand)" onclick="goStep(2)">Continue →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: Customer Details -->
+    <div class="view panel" id="form-step-2">
+      <div class="panel-header">
+        <div class="panel-title">Your Details</div>
+        <div class="panel-sub">So we can confirm your booking and send WhatsApp updates.</div>
+      </div>
+      <div class="panel-body">
+        <div class="frow">
+          <div class="fg">
+            <label class="fl" for="c_name">Full Name <span class="req">*</span></label>
+            <input class="fi" type="text" id="c_name" placeholder="Ahmad / Sara" autocomplete="name" required>
+            <div class="fi-error">Please enter your name</div>
+          </div>
+          <div class="fg">
+            <label class="fl" for="c_phone">WhatsApp Number <span class="req">*</span></label>
+            <input class="fi" type="tel" id="c_phone" placeholder="+60 12-345 6789" autocomplete="tel" required>
+            <div class="fi-hint">Used for booking confirmation &amp; updates</div>
+            <div class="fi-error">Please enter a valid Malaysian number</div>
+          </div>
+        </div>
+        <div class="fg">
+          <label class="fl" for="c_email">Email Address</label>
+          <input class="fi" type="email" id="c_email" placeholder="your@email.com (for receipt)" autocomplete="email">
+        </div>
+        <div class="fg">
+          <label class="fl" for="c_addr">Property Address <span class="req">*</span></label>
+          <input class="fi" type="text" id="c_addr" placeholder="No. 12, Jalan ABC, Cheras, Kuala Lumpur" autocomplete="street-address" required>
+          <div class="fi-error">Please enter your property address</div>
+        </div>
+        <div class="frow">
+          <div class="fg">
+            <label class="fl" for="c_prop">Property Type <span class="req">*</span></label>
+            <select class="fi" id="c_prop" required>
+              <option value="">Select type…</option>
+              <option>Condo / Apartment</option>
+              <option>Terrace / Semi-D House</option>
+              <option>Bungalow</option>
+              <option>Restaurant / Cafe</option>
+              <option>Office</option>
+              <option>Warehouse / Factory</option>
+              <option>Clinic / Healthcare</option>
+              <option>Hotel / Hospitality</option>
+            </select>
+          </div>
+          <div class="fg">
+            <label class="fl" for="c_area">Area / Postcode <span class="req">*</span></label>
+            <input class="fi" type="text" id="c_area" placeholder="Cheras / 56000" required>
+          </div>
+        </div>
+        <div class="fg">
+          <label class="fl" for="c_notes">Additional Notes (optional)</label>
+          <textarea class="fi" id="c_notes" style="min-height:72px;resize:vertical" placeholder="e.g. access via back gate, ground floor unit, dog in the house…"></textarea>
+        </div>
+        <div style="display:flex;gap:.75rem;justify-content:space-between;margin-top:.5rem">
+          <button style="background:transparent;color:var(--ink-2);border:1.5px solid var(--line-2);border-radius:100px;padding:11px 22px;font-family:var(--font-b);font-size:.85rem;font-weight:600;cursor:pointer" onclick="goStep(1)">← Back</button>
+          <button style="background:var(--brand);color:var(--anchor);border:none;border-radius:100px;padding:12px 28px;font-family:var(--font-b);font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:var(--sh-brand)" onclick="validateStep2()">Continue →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3: Schedule -->
+    <div class="view panel" id="form-step-3">
+      <div class="panel-header">
+        <div class="panel-title">Choose Your Slot</div>
+        <div class="panel-sub">Same-day slots available when booking before 12pm. All times in Malaysian Time (MYT).</div>
+      </div>
+      <div class="panel-body">
+        <div class="fg">
+          <label class="fl" for="c_date">Preferred Date <span class="req">*</span></label>
+          <input class="fi" type="date" id="c_date" required>
+        </div>
+        <div class="fg">
+          <label class="fl">Preferred Time Slot <span class="req">*</span></label>
+          <div class="slot-grid" id="slotGrid">
+            <button class="slot-btn full" disabled>8:00–10:00am<br><span style="font-size:.65rem">Full</span></button>
+            <button class="slot-btn" onclick="selectSlot(this,'10:00am–12:00pm')">10:00am–12:00pm</button>
+            <button class="slot-btn" onclick="selectSlot(this,'12:00–2:00pm')">12:00–2:00pm</button>
+            <button class="slot-btn selected" onclick="selectSlot(this,'2:00–4:00pm')">2:00–4:00pm</button>
+            <button class="slot-btn" onclick="selectSlot(this,'4:00–6:00pm')">4:00–6:00pm</button>
+            <button class="slot-btn" onclick="selectSlot(this,'6:00–8:00pm')">6:00–8:00pm</button>
+          </div>
+          <div class="fi-hint" style="margin-top:.625rem">✅ A green slot = available · ~~Strikethrough~~ = fully booked</div>
+        </div>
+        <div style="background:var(--bg-3);border-radius:var(--r2);padding:.875rem 1rem;border:1px solid var(--line);margin-top:.5rem">
+          <div style="font-size:.75rem;font-weight:700;color:var(--ink-2);margin-bottom:.375rem">⚡ Same-day booking available</div>
+          <div style="font-size:.75rem;color:var(--ink-3);line-height:1.55">Book before 12pm for same-day service. Emergency weekend slots available — <a href="https://wa.me/60123456789" target="_blank" style="color:var(--brand-dark);font-weight:600">WhatsApp us</a> to arrange.</div>
+        </div>
+        <div style="display:flex;gap:.75rem;justify-content:space-between;margin-top:1.25rem">
+          <button style="background:transparent;color:var(--ink-2);border:1.5px solid var(--line-2);border-radius:100px;padding:11px 22px;font-family:var(--font-b);font-size:.85rem;font-weight:600;cursor:pointer" onclick="goStep(2)">← Back</button>
+          <button style="background:var(--brand);color:var(--anchor);border:none;border-radius:100px;padding:12px 28px;font-family:var(--font-b);font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:var(--sh-brand)" onclick="goStep(4)">Proceed to Payment →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 4: PAYMENT -->
+    <div class="view panel" id="form-step-4">
+      <div class="panel-header">
+        <div class="panel-title">Secure Payment</div>
+        <div class="panel-sub">Pay a small deposit to confirm your slot. Balance paid after the job is done.</div>
+      </div>
+      <div class="panel-body">
+
+        <!-- Deposit explanation -->
+        <div class="deposit-info">
+          <div class="di-title">🔒 Booking Deposit — RM 30 only</div>
+          <div class="di-text">Pay RM 30 now to lock in your slot and confirm your booking. The remaining balance is paid directly to the technician after the job is completed to your satisfaction. If we can't fulfil your booking, you get a full refund.</div>
+        </div>
+
+        <!-- Payment method tabs -->
+        <div class="pay-method-tabs">
+          <button class="pmt-tab active" onclick="switchPmt('card',this)">
+            <svg viewBox="0 0 24 24" width="22" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+            Card
+          </button>
+          <button class="pmt-tab" onclick="switchPmt('fpx',this)">
+            <div style="font-size:.9rem;font-weight:800;color:#003E8C;line-height:1">FPX</div>
+            Online Banking
+          </button>
+          <button class="pmt-tab" onclick="switchPmt('ewallet',this)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg>
+            eWallet
+          </button>
+        </div>
+
+        <!-- ═══ STRIPE CARD PAYMENT ═══ -->
+        <div class="pmt-panel active" id="pmt-card">
+          <div class="fg">
+            <label class="fl">Card Number, Expiry &amp; CVC</label>
+            <!-- Stripe mounts here — never touches your server -->
+            <div class="stripe-card-wrap" id="stripeCardElement"></div>
+            <div id="card-errors" role="alert"></div>
+            <div class="fi-hint">Your card details are encrypted by Stripe and never stored on our servers.</div>
+          </div>
+          <div class="fg">
+            <label class="fl" for="card_name">Name on Card</label>
+            <input class="fi" type="text" id="card_name" placeholder="Ahmad Bin Razif" autocomplete="cc-name">
+          </div>
+        </div>
+
+        <!-- ═══ FPX / SENANGPAY ONLINE BANKING ═══ -->
+        <div class="pmt-panel" id="pmt-fpx">
+          <label class="fl" style="margin-bottom:.75rem">Select Your Bank</label>
+          <div class="fpx-grid" id="fpxBankGrid">
+            <div class="fpx-bank selected" onclick="selectFpx(this,'maybank')"><div class="fpx-bank-logo" style="background:#F5A623">M</div>Maybank</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'cimb')"><div class="fpx-bank-logo" style="background:#CF2020">C</div>CIMB</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'public')"><div class="fpx-bank-logo" style="background:#0053A0">P</div>Public Bank</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'rhb')"><div class="fpx-bank-logo" style="background:#003DA5">R</div>RHB</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'hongleong')"><div class="fpx-bank-logo" style="background:#E30000">H</div>Hong Leong</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'ambank')"><div class="fpx-bank-logo" style="background:#0070AC">A</div>AmBank</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'bankislam')"><div class="fpx-bank-logo" style="background:#006747">BI</div>Bank Islam</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'bsn')"><div class="fpx-bank-logo" style="background:#CC0000">BS</div>BSN</div>
+            <div class="fpx-bank" onclick="selectFpx(this,'affin')"><div class="fpx-bank-logo" style="background:#7B1FA2">AF</div>Affin</div>
+          </div>
+          <div style="background:var(--bg-3);border-radius:var(--r2);padding:.875rem;margin-top:.875rem;font-size:.75rem;color:var(--ink-2);line-height:1.55;border:1px solid var(--line)">
+            ℹ️ You will be redirected to your bank's secure login page to authorise the payment. Your banking credentials are never shared with Fixr.my.
+          </div>
+          <div class="fi-hint" style="margin-top:.5rem">Powered by <strong>Senangpay</strong> &amp; <strong>FPX</strong> (Bank Negara Malaysia)</div>
+        </div>
+
+        <!-- ═══ EWALLET ═══ -->
+        <div class="pmt-panel" id="pmt-ewallet">
+          <label class="fl" style="margin-bottom:.75rem">Select eWallet</label>
+          <div class="ewallet-grid">
+            <div class="ewallet-btn selected" onclick="selectEwallet(this,'tng')">
+              <div class="ewallet-icon" style="background:#00ABE6">💙</div>
+              TnG eWallet
+            </div>
+            <div class="ewallet-btn" onclick="selectEwallet(this,'grabpay')">
+              <div class="ewallet-icon" style="background:#00B14F">💚</div>
+              GrabPay
+            </div>
+            <div class="ewallet-btn" onclick="selectEwallet(this,'boost')">
+              <div class="ewallet-icon" style="background:#E8320A">🔴</div>
+              Boost
+            </div>
+            <div class="ewallet-btn" onclick="selectEwallet(this,'shopeepay')">
+              <div class="ewallet-icon" style="background:#F05D24">🟠</div>
+              ShopeePay
+            </div>
+            <div class="ewallet-btn" onclick="selectEwallet(this,'maybank')">
+              <div class="ewallet-icon" style="background:#F5A623">🟡</div>
+              MAE / M2U
+            </div>
+            <div class="ewallet-btn" onclick="selectEwallet(this,'duitnow')">
+              <div class="ewallet-icon" style="background:#FF6B35">🇲🇾</div>
+              DuitNow
+            </div>
+          </div>
+          <div class="fi-hint" style="margin-top:.875rem">A QR code / deep link will be shown to complete payment in your eWallet app.</div>
+        </div>
+
+        <!-- Submit -->
+        <button class="pay-btn" id="payBtn" onclick="handlePayment()">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="payBtnText">Pay RM 30 Deposit — Confirm Booking</span>
+        </button>
+
+        <!-- Security badges -->
+        <div class="security-row">
+          <div class="sec-badge"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>256-bit SSL</div>
+          <div class="sec-badge"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>PCI-DSS Compliant</div>
+          <div class="sec-badge"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>Bank Negara Approved</div>
+        </div>
+
+        <div class="legal-text">
+          By paying, you agree to our <a href="#">Terms of Service</a> and <a href="#">Cancellation Policy</a>.<br>
+          Full refund if Fixr.my cannot fulfil your booking. Balance paid after job completion.
+        </div>
+
+        <div style="display:flex;justify-content:flex-start;margin-top:1rem">
+          <button style="background:transparent;color:var(--ink-2);border:1.5px solid var(--line-2);border-radius:100px;padding:10px 20px;font-family:var(--font-b);font-size:.82rem;font-weight:600;cursor:pointer" onclick="goStep(3)">← Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: ORDER SUMMARY -->
+  <div class="order-summary">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Order Summary</div>
+      </div>
+      <div class="panel-body tight">
+        <div class="booking-ref">
+          <span class="ref-label">Booking Ref</span>
+          <span class="ref-value" id="bookingRef">FXR-2024-####</span>
+        </div>
+        <div id="osSvcRow" class="os-service-row">
+          <div class="os-svc-icon" id="osSvcIcon">🪳</div>
+          <div>
+            <div class="os-svc-name" id="osSvcName">Cockroach Control</div>
+            <div class="os-svc-detail" id="osSvcDetail">Gel baiting + residual spray</div>
+          </div>
+          <div class="os-svc-price" id="osSvcPrice">RM 120</div>
+        </div>
+        <div id="osSlotRow" class="os-service-row" style="display:none">
+          <div class="os-svc-icon">📅</div>
+          <div>
+            <div class="os-svc-name" id="osSlotDate">Date TBC</div>
+            <div class="os-svc-detail" id="osSlotTime">Time TBC</div>
+          </div>
+        </div>
+        <div id="osAddrRow" class="os-service-row" style="display:none">
+          <div class="os-svc-icon">📍</div>
+          <div>
+            <div class="os-svc-name" style="font-size:.8rem" id="osAddr">Address TBC</div>
+          </div>
+        </div>
+        <div class="price-breakdown">
+          <div class="pb-row"><span>Service price</span><span id="pbTotal">RM 120</span></div>
+          <div class="pb-row"><span>Booking deposit (pay now)</span><span class="pb-deposit">RM 30</span></div>
+          <div class="pb-row"><span>Balance (pay after job)</span><span class="pb-balance" id="pbBalance">RM 90</span></div>
+          <div class="pb-row total"><span>Total</span><span id="pbFull">RM 120</span></div>
+        </div>
+        <div class="guarantee-box">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <div class="guarantee-text"><strong>Fix Guarantee included.</strong> Pests return within 30 days? We re-treat for free. No questions asked.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- SUCCESS STATE -->
+<div class="view" id="view-success">
+  <div class="page-wrap" style="grid-template-columns:1fr;max-width:640px">
+    <div class="panel">
+      <div class="success-panel">
+        <div class="success-icon">
+          <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </div>
+        <h2 class="success-title">Booking Confirmed! 🎉</h2>
+        <p class="success-sub">Your deposit of <strong>RM 30</strong> was received. Your technician has been notified and will WhatsApp you within 30 minutes to confirm the appointment details.</p>
+        <div class="success-ref">
+          <div><div class="success-ref-lbl">Booking Reference</div><div class="success-ref-val" id="successRef">FXR-2024-7842</div></div>
+        </div>
+        <a href="https://wa.me/60123456789" class="whatsapp-confirm" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+          Chat with Your Technician on WhatsApp
+        </a>
+        <div style="margin-top:1.5rem;font-size:.82rem;color:var(--ink-3)">A receipt has been sent to your email &amp; WhatsApp. <a href="fixr.html" style="color:var(--brand-dark);font-weight:600">Back to Fixr.my →</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// CONFIGURATION — Replace with your real keys
+// ═══════════════════════════════════════════════
+var CONFIG = {
+  // STRIPE
+  // 1. Go to https://dashboard.stripe.com → Developers → API Keys
+  // 2. Copy your Publishable Key (starts with pk_live_ or pk_test_)
+  // 3. For test mode use: pk_test_51... 
+  // ⚠️  NEVER put your Secret Key here. Secret key goes on your SERVER only.
+  STRIPE_PUBLISHABLE_KEY: 'pk_test_YOUR_STRIPE_PUBLISHABLE_KEY_HERE',
+
+  // SENANGPAY
+  // 1. Register at https://app.senangpay.my
+  // 2. Go to Settings → API → Get your Merchant ID and Secret Key
+  // 3. Your payment URL format: https://app.senangpay.my/payment/{merchant_id}
+  SENANGPAY_MERCHANT_ID: 'YOUR_SENANGPAY_MERCHANT_ID',
+  SENANGPAY_SECRET_KEY: 'YOUR_SENANGPAY_SECRET_KEY', // ⚠️ Move to server in production!
+
+  // YOUR BACKEND
+  // When you have a backend (Node.js/PHP), point this to your payment intent endpoint
+  BACKEND_URL: 'https://api.fixr.my/create-payment-intent', // replace with your endpoint
+
+  DEPOSIT_AMOUNT: 30, // RM 30 deposit
+  CURRENCY: 'MYR'
+};
+
+// ═══════════════════════════════════════════════
+// BOOKING STATE
+// ═══════════════════════════════════════════════
+var booking = {
+  service: 'cockroach',
+  serviceName: 'Cockroach Control',
+  serviceIcon: '🪳',
+  serviceDesc: 'Gel baiting + residual spray',
+  servicePrice: 120,
+  name: '', phone: '', email: '', address: '', area: '', propType: '', notes: '',
+  date: '', slot: '2:00–4:00pm',
+  payMethod: 'card',
+  selectedBank: 'maybank',
+  selectedWallet: 'tng',
+  ref: 'FXR-' + new Date().getFullYear() + '-' + Math.floor(1000+Math.random()*8999)
+};
+
+// ═══════════════════════════════════════════════
+// STRIPE SETUP
+// ═══════════════════════════════════════════════
+var stripe, cardElement;
+
+function initStripe() {
+  try {
+    stripe = Stripe(CONFIG.STRIPE_PUBLISHABLE_KEY);
+    var elements = stripe.elements({
+      fonts:[{cssSrc:'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500&display=swap'}]
+    });
+    cardElement = elements.create('card', {
+      style: {
+        base: {
+          fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+          fontSize: '15px',
+          color: '#0F172A',
+          '::placeholder': {color: '#94A3B8'},
+          iconColor: '#F59E0B'
+        },
+        invalid: {color: '#DC2626', iconColor: '#DC2626'}
+      },
+      hidePostalCode: true
+    });
+    cardElement.mount('#stripeCardElement');
+    cardElement.on('focus', function(){document.getElementById('stripeCardElement').classList.add('focused');});
+    cardElement.on('blur', function(){document.getElementById('stripeCardElement').classList.remove('focused');});
+    cardElement.on('change', function(e){
+      var el = document.getElementById('card-errors');
+      el.textContent = e.error ? e.error.message : '';
+    });
+  } catch(e) {
+    // Stripe key not yet configured — show friendly message
+    document.getElementById('stripeCardElement').innerHTML =
+      '<div style="padding:10px;font-size:.78rem;color:var(--ink-3);background:var(--bg-3);border-radius:var(--r);text-align:center">' +
+      '⚙️ Configure your Stripe Publishable Key in CONFIG to enable card payments.<br>' +
+      '<a href="https://dashboard.stripe.com" target="_blank" style="color:var(--brand-dark)">Get your key at dashboard.stripe.com</a></div>';
+  }
+}
+
+// ═══════════════════════════════════════════════
+// SENANGPAY HELPERS
+// ═══════════════════════════════════════════════
+function senangpayHash(secretKey, merchantId, detail, amount, orderId) {
+  // MD5 hash: secretKey + merchantId + detail + amount + orderId
+  // In production: compute this hash SERVER-SIDE to protect your secret key
+  // Client-side hash is shown here for demo/reference ONLY
+  // Use a backend endpoint that returns the signed URL
+  var str = secretKey + merchantId + detail + amount + orderId;
+  return 'server_computed_hash'; // Replace with actual MD5 on server
+}
+
+function buildSenangpayUrl(amount, orderId, detail, name, email, phone) {
+  // ─── PRODUCTION NOTE ───
+  // Call your backend: POST /create-senangpay-session
+  // Your backend computes the hash with the secret key and returns the URL
+  // NEVER expose your secret key in client-side JavaScript
+  var baseUrl = 'https://app.senangpay.my/payment/' + CONFIG.SENANGPAY_MERCHANT_ID;
+  // The hash must be generated server-side
+  // See: https://docs.senangpay.my/
+  return baseUrl + '?' + new URLSearchParams({
+    detail: detail,
+    amount: (amount * 100).toString(), // in sen
+    order_id: orderId,
+    name: name,
+    email: email,
+    phone: phone,
+    hash: 'REPLACE_WITH_SERVER_COMPUTED_HASH'
+  }).toString();
+}
+
+// ═══════════════════════════════════════════════
+// STEP NAVIGATION
+// ═══════════════════════════════════════════════
+var currentStep = 1;
+
+function goStep(n) {
+  document.getElementById('form-step-' + currentStep).classList.remove('active');
+  document.getElementById('form-step-' + n).classList.add('active');
+  var prev = currentStep;
+  currentStep = n;
+  // Update step bar
+  for (var i = 1; i <= 4; i++) {
+    var s = document.getElementById('step' + i);
+    s.className = 'step ' + (i < n ? 'done' : i === n ? 'active' : 'pending');
+    var c = s.querySelector('.step-circle');
+    c.textContent = i < n ? '✓' : i;
+  }
+  // Update order summary with latest data if moving forward
+  if (n === 3) {
+    booking.name = document.getElementById('c_name').value;
+    booking.address = document.getElementById('c_addr').value;
+    document.getElementById('osAddrRow').style.display = booking.address ? 'flex' : 'none';
+    document.getElementById('osAddr').textContent = booking.address || 'Address TBC';
+  }
+  if (n >= 3) initStripe();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function validateStep2() {
+  var name = document.getElementById('c_name');
+  var phone = document.getElementById('c_phone');
+  var addr = document.getElementById('c_addr');
+  var prop = document.getElementById('c_prop');
+  var area = document.getElementById('c_area');
+  var ok = true;
+  [name, phone, addr, area].forEach(function(f){
+    if (!f.value.trim()) {
+      f.classList.add('error');
+      ok = false;
+    } else {
+      f.classList.remove('error');
+    }
+  });
+  if (prop.value === '') {
+    prop.classList.add('error');
+    ok = false;
+  } else {
+    prop.classList.remove('error');
+  }
+  if (ok) goStep(3);
+  else window.scrollTo({top:document.querySelector('.fi.error').offsetTop - 100, behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════════
+// SERVICE SELECTION
+// ═══════════════════════════════════════════════
+function selectService(el, price, name, icon, desc) {
+  document.querySelectorAll('.svc-option').forEach(function(o){o.classList.remove('selected');});
+  el.classList.add('selected');
+  booking.servicePrice = price;
+  booking.serviceName = name;
+  booking.serviceIcon = icon;
+  booking.serviceDesc = desc;
+  // Update order summary
+  document.getElementById('osSvcIcon').textContent = icon;
+  document.getElementById('osSvcName').textContent = name;
+  document.getElementById('osSvcDetail').textContent = desc;
+  document.getElementById('osSvcPrice').textContent = 'RM ' + price;
+  document.getElementById('pbTotal').textContent = 'RM ' + price;
+  document.getElementById('pbBalance').textContent = 'RM ' + (price - CONFIG.DEPOSIT_AMOUNT);
+  document.getElementById('pbFull').textContent = 'RM ' + price;
+}
+
+// ═══════════════════════════════════════════════
+// SLOT SELECTION
+// ═══════════════════════════════════════════════
+function selectSlot(btn, slot) {
+  document.querySelectorAll('.slot-btn:not(.full)').forEach(function(b){b.classList.remove('selected');});
+  btn.classList.add('selected');
+  booking.slot = slot;
+  var date = document.getElementById('c_date').value;
+  if (date) {
+    document.getElementById('osSlotRow').style.display = 'flex';
+    document.getElementById('osSlotDate').textContent = new Date(date).toLocaleDateString('en-MY', {weekday:'short',day:'numeric',month:'long'});
+    document.getElementById('osSlotTime').textContent = slot;
+  }
+}
+
+// ═══════════════════════════════════════════════
+// PAYMENT METHOD SWITCHING
+// ═══════════════════════════════════════════════
+function switchPmt(method, tab) {
+  document.querySelectorAll('.pmt-tab').forEach(function(t){t.classList.remove('active');});
+  document.querySelectorAll('.pmt-panel').forEach(function(p){p.classList.remove('active');});
+  tab.classList.add('active');
+  document.getElementById('pmt-' + method).classList.add('active');
+  booking.payMethod = method;
+  var labels = {
+    card: 'Pay RM ' + CONFIG.DEPOSIT_AMOUNT + ' Deposit — Confirm Booking',
+    fpx: 'Pay via FPX Online Banking — RM ' + CONFIG.DEPOSIT_AMOUNT,
+    ewallet: 'Pay via eWallet — RM ' + CONFIG.DEPOSIT_AMOUNT
+  };
+  document.getElementById('payBtnText').textContent = labels[method];
+}
+
+function selectFpx(el, bank) {
+  document.querySelectorAll('.fpx-bank').forEach(function(b){b.classList.remove('selected');});
+  el.classList.add('selected');
+  booking.selectedBank = bank;
+}
+
+function selectEwallet(el, wallet) {
+  document.querySelectorAll('.ewallet-btn').forEach(function(b){b.classList.remove('selected');});
+  el.classList.add('selected');
+  booking.selectedWallet = wallet;
+}
+
+// ═══════════════════════════════════════════════
+// HANDLE PAYMENT
+// ═══════════════════════════════════════════════
+async function handlePayment() {
+  var btn = document.getElementById('payBtn');
+  var btnText = document.getElementById('payBtnText');
+  btn.disabled = true;
+  btnText.textContent = '';
+  btn.innerHTML = '<div class="spinner"></div><span>Processing...</span>';
+
+  if (booking.payMethod === 'card') {
+    await handleStripePayment(btn, btnText);
+  } else if (booking.payMethod === 'fpx') {
+    await handleSenangpayFPX(btn, btnText);
+  } else if (booking.payMethod === 'ewallet') {
+    await handleEwallet(btn, btnText);
+  }
+}
+
+// ─── STRIPE CARD PAYMENT ───
+async function handleStripePayment(btn, btnText) {
+  try {
+    // ── PRODUCTION FLOW ──
+    // 1. Your backend creates a PaymentIntent and returns client_secret
+    // 2. You confirm with Stripe.js using that client_secret
+    // Example backend (Node.js):
+    //   const intent = await stripe.paymentIntents.create({ amount: 3000, currency: 'myr' });
+    //   res.json({ client_secret: intent.client_secret });
+
+    // ── DEMO SIMULATION (replace with real backend call) ──
+    var clientSecret = 'pi_demo_secret_' + Date.now(); // Replace with real backend call
+
+    // Real implementation:
+    // var response = await fetch(CONFIG.BACKEND_URL, {
+    //   method: 'POST',
+    //   headers: {'Content-Type': 'application/json'},
+    //   body: JSON.stringify({
+    //     amount: CONFIG.DEPOSIT_AMOUNT * 100,
+    //     currency: 'myr',
+    //     orderId: booking.ref,
+    //     service: booking.serviceName,
+    //     customer: booking.name
+    //   })
+    // });
+    // var data = await response.json();
+    // var clientSecret = data.client_secret;
+
+    // Confirm card payment
+    // var result = await stripe.confirmCardPayment(clientSecret, {
+    //   payment_method: {
+    //     card: cardElement,
+    //     billing_details: {
+    //       name: document.getElementById('card_name').value || booking.name,
+    //       phone: booking.phone,
+    //       email: booking.email
+    //     }
+    //   }
+    // });
+    // if (result.error) throw new Error(result.error.message);
+
+    // ── DEMO: Simulate 1.5s processing then success ──
+    await delay(1500);
+    showSuccess();
+  } catch (err) {
+    showPaymentError(btn, btnText, err.message || 'Payment failed. Please try again.');
+  }
+}
+
+// ─── SENANGPAY FPX ───
+async function handleSenangpayFPX(btn, btnText) {
+  // ── PRODUCTION FLOW ──
+  // 1. Your backend creates a Senangpay session (POST to Senangpay API with hash)
+  // 2. Redirect user to Senangpay payment page
+  // 3. Senangpay redirects back to your return_url with payment status
+  // See: https://docs.senangpay.my
+
+  // ── DEMO SIMULATION ──
+  btnText.textContent = 'Redirecting to ' + booking.selectedBank.toUpperCase() + '...';
+  await delay(1200);
+
+  // Real redirect:
+  // var url = buildSenangpayUrl(CONFIG.DEPOSIT_AMOUNT, booking.ref, booking.serviceName, booking.name, booking.email, booking.phone);
+  // window.location.href = url;
+
+  // Demo: Show success
+  showSuccess();
+}
+
+// ─── EWALLET ───
+async function handleEwallet(btn, btnText) {
+  btnText.textContent = 'Opening ' + booking.selectedWallet.toUpperCase() + '...';
+  await delay(1000);
+  // Real implementation: redirect to eWallet payment URL via Senangpay/Stripe
+  showSuccess();
+}
+
+// ─── SHOW SUCCESS ───
+function showSuccess() {
+  document.getElementById('view-booking').classList.remove('active');
+  document.getElementById('view-success').classList.add('active');
+  document.getElementById('successRef').textContent = booking.ref;
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+// ─── SHOW ERROR ───
+function showPaymentError(btn, btnText, msg) {
+  btn.disabled = false;
+  btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span id="payBtnText">' + msg + '</span>';
+  setTimeout(function(){
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span id="payBtnText">Try Again</span>';
+  }, 3000);
+}
+
+// ─── UTILS ───
+function delay(ms) { return new Promise(function(r){setTimeout(r,ms);}); }
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', function() {
+  // Set min date to today
+  document.getElementById('c_date').min = new Date().toISOString().split('T')[0];
+  // Set booking ref
+  document.getElementById('bookingRef').textContent = booking.ref;
+  // Init Stripe card element (pre-load on page load)
+  initStripe();
+  // Default date display
+  document.getElementById('c_date').addEventListener('change', function() {
+    booking.date = this.value;
+    if (booking.slot) {
+      document.getElementById('osSlotRow').style.display = 'flex';
+      document.getElementById('osSlotDate').textContent = new Date(this.value).toLocaleDateString('en-MY', {weekday:'short',day:'numeric',month:'long'});
+      document.getElementById('osSlotTime').textContent = booking.slot;
+    }
+  });
+});
+</script>
+</body>
+</html>
